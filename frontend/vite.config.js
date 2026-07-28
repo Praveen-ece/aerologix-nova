@@ -3,7 +3,7 @@ import react from '@vitejs/plugin-react'
 
 export default defineConfig({
   plugins: [react()],
-  base: '/aerologix-nova/', // GitHub Pages base path
+  base: '/', // Remove the GitHub Pages base path for local development
   server: { 
     port: 3000, 
     strictPort: false,

@@ -6,19 +6,27 @@ const getApiBaseUrl = () => {
     const hostname = window.location.hostname;
     const protocol = window.location.protocol;
     
-    // GitHub Pages deployment
-    if (hostname.includes('github.io')) {
-      return 'https://aerologix-backend.railway.app/api';
-    }
-    
-    // Production detection
-    if (hostname !== 'localhost' && hostname !== '127.0.0.1') {
+    // Vercel deployment
+    if (hostname.includes('vercel.app')) {
       return `${protocol}//${hostname}/api`;
     }
+    
+    // Other production deployments
+    if (hostname.includes('github.io') || hostname.includes('netlify.app')) {
+      return `${protocol}//${hostname}/api`;
+    }
+    
+    // Local development
+    if (hostname === 'localhost' || hostname === '127.0.0.1') {
+      return 'http://localhost:8081/api';
+    }
+    
+    // Fallback for other domains
+    return `${protocol}//${hostname}/api`;
   }
   
-  // Development/local environment
-  return 'http://localhost:8081/api';
+  // Server-side fallback
+  return '/api';
 };
 
 console.log('🚀 AeroLogix Nova API URL:', getApiBaseUrl());

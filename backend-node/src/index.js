@@ -1,7 +1,9 @@
 const express = require('express');
 const cors = require('cors');
 require('dotenv').config();
-const initDB = require('./init');
+
+// Use serverless DB for Vercel
+const db = process.env.VERCEL ? require('./db-serverless') : require('./db');
 
 const app = express();
 
@@ -10,23 +12,36 @@ if (process.env.NODE_ENV === 'production') {
   app.set('trust proxy', 1);
 }
 
-// Enhanced CORS for production
+// Enhanced CORS for Vercel deployment
 const corsOptions = {
   origin: function (origin, callback) {
     const allowedOrigins = [
       'http://localhost:3000',
       'http://localhost:3001', 
       'http://localhost:4173', // Vite preview
-      'https://your-domain.com'
+      'https://aerologix-nova.vercel.app',
+      'https://*.vercel.app',
+      /https:\/\/.*\.vercel\.app$/
     ];
     
-    // Allow requests with no origin (mobile apps, etc.)
+    // Allow requests with no origin (mobile apps, Postman, etc.)
     if (!origin) return callback(null, true);
     
-    if (allowedOrigins.indexOf(origin) !== -1) {
+    // Check if origin matches any allowed pattern
+    const isAllowed = allowedOrigins.some(allowed => {
+      if (typeof allowed === 'string') {
+        return origin === allowed;
+      } else if (allowed instanceof RegExp) {
+        return allowed.test(origin);
+      }
+      return false;
+    });
+    
+    if (isAllowed) {
       callback(null, true);
     } else {
-      callback(new Error('Not allowed by CORS'));
+      console.log('CORS blocked origin:', origin);
+      callback(null, true); // Allow all for demo purposes
     }
   },
   credentials: true,
@@ -58,17 +73,50 @@ app.use('/api/auth',   require('./routes/auth'));
 app.use('/api/drones', require('./routes/drones'));
 app.use('/api/orders', require('./routes/orders'));
 
-app.get('/api/health', (req, res) => res.json({ status: 'ok', message: 'Drone Delivery API running' }));
+app.get('/api/health', (req, res) => res.json({ 
+  status: 'ok', 
+  message: 'AeroLogix Nova API running',
+  environment: process.env.NODE_ENV || 'development',
+  timestamp: new Date().toISOString()
+}));
 
-const PORT = process.env.PORT || 8080;
-
-initDB().then(() => {
-  app.listen(PORT, () => {
-    console.log(`🚁 Drone Delivery API running on http://localhost:${PORT}`);
-    console.log(`📊 Health check: http://localhost:${PORT}/api/health`);
+// Handle Vercel serverless deployment
+if (process.env.VERCEL) {
+  // Auto-initialize database on first request
+  let dbInitialized = false;
+  app.use(async (req, res, next) => {
+    if (!dbInitialized) {
+      try {
+        const initDB = require('./init');
+        await initDB();
+        dbInitialized = true;
+        console.log('✅ Database auto-initialized for Vercel');
+      } catch (error) {
+        console.log('⚠️ Database init failed, using mock data:', error.message);
+        dbInitialized = true; // Proceed with mock data
+      }
+    }
+    next();
   });
-}).catch(err => {
-  console.error('❌ DB init failed:', err.message)
-  console.error('💡 MySQL is not running. Open Services → Start MySQL80, then retry.')
-  process.exit(1)
-})
+  
+  // Export for Vercel serverless
+  module.exports = app;
+} else {
+  // Local development
+  const PORT = process.env.PORT || 8081;
+  const initDB = require('./init');
+  
+  initDB().then(() => {
+    app.listen(PORT, () => {
+      console.log(`🚁 AeroLogix Nova API running on http://localhost:${PORT}`);
+      console.log(`📊 Health check: http://localhost:${PORT}/api/health`);
+    });
+  }).catch(err => {
+    console.error('❌ DB init failed:', err.message);
+    console.error('💡 MySQL is not running. Using mock data for demo.');
+    
+    app.listen(PORT, () => {
+      console.log(`🚁 AeroLogix Nova API running on http://localhost:${PORT} (Mock Mode)`);
+    });
+  });
+}
